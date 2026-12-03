@@ -35,9 +35,9 @@ This document explains **everything** about this project - from basic networking
 ```
 User Traffic (PCAP) → [DPI Engine] → Filtered Traffic (PCAP)
                            ↓
-                    - Identifies apps (YouTube, Facebook, etc.)
-                    - Blocks based on rules
-                    - Generates reports
+- Identifies apps (YouTube, Facebook, etc.)
+- Blocks based on rules
+- Generates reports
 ```
 
 ---
@@ -112,7 +112,7 @@ TLS Client Hello:
 ├── Cipher Suites: [list]
 └── Extensions:
     └── SNI Extension:
-        └── Server Name: "www.youtube.com"  ← We extract THIS!
+        └── Server Name: "[www.youtube.com](https://www.youtube.com)"  ← We extract THIS!
 ```
 
 **This is the key to DPI**: Even though HTTPS is encrypted, the domain name is visible in the first packet!
@@ -298,7 +298,7 @@ Flow& flow = flows[tuple];  // Get or create
 if (pkt.tuple.dst_port == 443 && pkt.payload_length > 5) {
     auto sni = SNIExtractor::extract(payload, payload_length);
     if (sni) {
-        flow.sni = *sni;                    // "www.youtube.com"
+        flow.sni = *sni;                    // "[www.youtube.com](https://www.youtube.com)"
         flow.app_type = sniToAppType(*sni); // AppType::YOUTUBE
     }
 }
@@ -324,7 +324,7 @@ if (pkt.tuple.dst_port == 443 && pkt.payload_length > 5) {
    SNI List Length: M
    SNI Type: 0x00 (hostname)
    SNI Length: L
-   SNI Value: "www.youtube.com"  ← FOUND!
+   SNI Value: "[www.youtube.com](https://www.youtube.com)"  ← FOUND!
    ```
 
 4. **Map SNI to App Type:**
@@ -701,7 +701,7 @@ When you visit `https://www.youtube.com`:
 └────┬─────┘                              └────┬─────┘
      │                                         │
      │ ──── Client Hello ─────────────────────►│
-     │      (includes SNI: www.youtube.com)    │
+     │      (includes SNI: [www.youtube.com](https://www.youtube.com))    │
      │                                         │
      │ ◄─── Server Hello ───────────────────── │
      │      (includes certificate)             │
@@ -747,7 +747,7 @@ Extension Length: L
   SNI List Length: M
   SNI Type: 0x00 (hostname)
   SNI Length: K
-  SNI Value: "www.youtube.com" ← THE GOAL!
+  SNI Value: "[www.youtube.com](https://www.youtube.com)" ← THE GOAL!
 ```
 
 ### Our Extraction Code (Simplified)
@@ -846,7 +846,7 @@ Connection to YouTube:
   Packet 1 (SYN)           → No SNI yet, FORWARD
   Packet 2 (SYN-ACK)       → No SNI yet, FORWARD  
   Packet 3 (ACK)           → No SNI yet, FORWARD
-  Packet 4 (Client Hello)  → SNI: www.youtube.com
+  Packet 4 (Client Hello)  → SNI: [www.youtube.com](https://www.youtube.com)
                            → App: YOUTUBE (blocked!)
                            → Mark flow as BLOCKED
                            → DROP this packet
@@ -866,11 +866,33 @@ Connection to YouTube:
 
 ### Prerequisites
 
-- **macOS/Linux** with C++17 compiler
+- **Windows** (PowerShell with MinGW `g++`) or **macOS/Linux** with C++17 compiler
 - **g++** or **clang++**
 - No external libraries needed!
 
+### Terminal Encoding Setup (Windows PowerShell Only)
+
+Set the terminal to UTF-8 first so the report's Unicode box borders (`╔═══╗`) render cleanly instead of garbled characters:
+
+```powershell
+chcp 65001; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+```
+
 ### Build Commands
+
+#### Windows (PowerShell — single-line commands)
+
+**Simple Version (`src/main_working.cpp`):**
+```powershell
+g++ -std=c++17 -O2 -I include -o dpi_simple.exe src/main_working.cpp src/pcap_reader.cpp src/packet_parser.cpp src/sni_extractor.cpp src/types.cpp
+```
+
+**Multi-threaded Version (`src/dpi_mt.cpp`):**
+```powershell
+g++ -std=c++17 -pthread -O2 -I include -o dpi_engine.exe src/dpi_mt.cpp src/pcap_reader.cpp src/packet_parser.cpp src/sni_extractor.cpp src/types.cpp
+```
+
+#### macOS / Linux
 
 **Simple Version:**
 ```bash
@@ -894,6 +916,33 @@ g++ -std=c++17 -pthread -O2 -I include -o dpi_engine \
 
 ### Running
 
+#### Windows (PowerShell)
+
+**Basic usage:**
+```powershell
+.\dpi_engine.exe test_dpi.pcap output.pcap
+```
+*(Or run the single-threaded build with `.\dpi_simple.exe test_dpi.pcap output.pcap`.)*
+
+**With blocking:**
+```powershell
+.\dpi_engine.exe test_dpi.pcap output.pcap --block-app YouTube --block-app TikTok --block-ip 192.168.1.50 --block-domain facebook
+```
+
+**Configure threads (multi-threaded only):**
+```powershell
+.\dpi_engine.exe test_dpi.pcap output.pcap --lbs 4 --fps 4
+# Creates 4 LB threads × 4 FP threads = 16 processing threads
+```
+
+**Verify filtered output:**
+```powershell
+.\dpi_engine.exe output.pcap verified.pcap
+# Confirms blocked packets were removed from output.pcap
+```
+
+#### macOS / Linux
+
 **Basic usage:**
 ```bash
 ./dpi_engine test_dpi.pcap output.pcap
@@ -916,6 +965,13 @@ g++ -std=c++17 -pthread -O2 -I include -o dpi_engine \
 
 ### Creating Test Data
 
+**Windows (PowerShell):**
+```powershell
+python generate_test_pcap.py
+# Creates test_dpi.pcap with sample traffic
+```
+
+**macOS / Linux:**
 ```bash
 python3 generate_test_pcap.py
 # Creates test_dpi.pcap with sample traffic
@@ -970,10 +1026,10 @@ python3 generate_test_pcap.py
 ╚══════════════════════════════════════════════════════════════╝
 
 [Detected Domains/SNIs]
-  - www.youtube.com -> YouTube
-  - www.facebook.com -> Facebook
-  - www.google.com -> Google
-  - github.com -> GitHub
+- [www.youtube.com](https://www.youtube.com) -> YouTube
+- [www.facebook.com](https://www.facebook.com) -> Facebook
+- [www.google.com](https://www.google.com) -> Google
+- github.com -> GitHub
   ...
 ```
 
@@ -1023,12 +1079,12 @@ python3 generate_test_pcap.py
    ```
 
 4. **Add QUIC/HTTP3 Support**
-   - QUIC uses UDP on port 443
-   - SNI is in the Initial packet (encrypted differently)
+- QUIC uses UDP on port 443
+  - SNI is in the Initial packet (encrypted differently)
 
 5. **Add Persistent Rules**
-   - Save rules to file
-   - Load on startup
+- Save rules to file
+  - Load on startup
 
 ---
 
@@ -1049,5 +1105,3 @@ The key insight is that even HTTPS traffic leaks the destination domain in the T
 ## Questions?
 
 If you have questions about any part of this project, the code is well-commented and follows the same flow described in this document. Start with the simple version (`main_working.cpp`) to understand the concepts, then move to the multi-threaded version (`dpi_mt.cpp`) to see how parallelism is added.
-
-Happy learning! 🚀
